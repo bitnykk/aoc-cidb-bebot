@@ -35,7 +35,7 @@ if ($search != "" && $pre != "" && $botname != "" && $checksum == $new_checksum)
 		$sql = 'SELECT 	DISTINCT a.Qty, b.ItemName, b.LowID, b.HighID, b.Color
 				FROM 	itemdb_recipes a
 						JOIN itemdb_items b ON b.LowID = a.LowID AND b.HighID = a.HighID
-				WHERE 	b.HighID = ?
+				WHERE 	b.HighID = ? AND ItemName NOT LIKE "%??%"
 				ORDER 	BY b.ItemName';
 		$result_recipe = $mm_db->sql_query_parms($sql, array($search));
 
@@ -115,7 +115,7 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 			FROM 	itemdb_recipes a
 					JOIN itemdb_items b ON b.LowID = a.Item_LowID AND b.HighID = a.Item_HighID 
 					LEFT OUTER JOIN itemdb_recipes c ON c.LowID = a.Item_LowID AND c.HighID = a.Item_HighID
-			WHERE 	a.LowID = ? AND a.HighID = ?
+			WHERE 	a.LowID = ? AND a.HighID = ? AND ItemName NOT LIKE "%??%"
 			ORDER 	BY b.ItemName';
 	$result = $mm_db->sql_query_parms($sql, array($result_recipe[0]->LowID, $result_recipe[0]->HighID));
 	if(count($result) > 0)

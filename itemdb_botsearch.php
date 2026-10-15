@@ -32,7 +32,7 @@ if ($search != "" && $pre != "" && $botname != "" && $checksum == $new_checksum)
 	if (is_numeric($search))
 	{
 		//Search By ID
-		$sql = "SELECT ItemName, LowID, HighID, LowLVL, HighLVL, LowCRC, MidCRC, HighCRC, Color FROM itemdb_items WHERE HighID = ? LIMIT 1";
+		$sql = "SELECT ItemName, LowID, HighID, LowLVL, HighLVL, LowCRC, MidCRC, HighCRC, Color FROM itemdb_items WHERE HighID = ? AND ItemName NOT LIKE '%??%' LIMIT 1";
 		$result = $mm_db->sql_query_parms($sql, array($search));
 	}
 	else 
