@@ -51,24 +51,29 @@ if ($search != "" && $pre != "" && $botname != "" && $checksum == $new_checksum)
 	else 
 	{
 		//Search By Text
+		$where = $search == "***all***" ? "" : "WHERE b.ItemName LIKE ?";
+		$sql = 'SELECT 	DISTINCT a.Qty, b.ItemName, b.LowID, b.HighID, b.Color
+				FROM 	itemdb_recipes a
+						JOIN itemdb_items b ON b.LowID = a.LowID AND b.HighID = a.HighID
+						JOIN (
+							SELECT b.HighID, MIN(b.ItemName) ItemName
+							FROM itemdb_recipes a
+								JOIN itemdb_items b ON b.LowID = a.LowID AND b.HighID = a.HighID
+							' . $where . '
+							GROUP BY b.HighID
+							ORDER BY ItemName, b.HighID
+							LIMIT 30
+						) matches ON matches.HighID = b.HighID AND matches.ItemName = b.ItemName
+				ORDER BY b.ItemName, b.HighID, b.LowID, b.Color, a.Qty';
 		if ($search == "***all***")
 		{
-			$sql = 'SELECT 	DISTINCT a.Qty, b.ItemName, b.LowID, b.HighID, b.Color
-					FROM 	itemdb_recipes a
-							JOIN itemdb_items b ON b.LowID = a.LowID AND b.HighID = a.HighID
-					ORDER 	BY b.ItemName
-					LIMIT	30';
+			$result_recipe = $mm_db->sql_query($sql);
 		}
-		else 
+		else
 		{
-			$sql = 'SELECT 	DISTINCT a.Qty, b.ItemName, b.LowID, b.HighID, b.Color
-					FROM 	itemdb_recipes a
-							JOIN itemdb_items b ON b.LowID = a.LowID AND b.HighID = a.HighID
-					WHERE 	b.ItemName LIKE ("%' . $search . '%")
-					ORDER 	BY b.ItemName
-					LIMIT 30';
+			$result_recipe = $mm_db->sql_query_parms($sql, array("%" . $search . "%"));
 		}
-		$result_recipe = $mm_db->sql_query($sql);
+		$result_recipe = UniqueItemsByHighID($result_recipe);
 
 		if(count($result_recipe) == 1)
 		{
@@ -117,7 +122,7 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 					LEFT OUTER JOIN itemdb_recipes c ON c.LowID = a.Item_LowID AND c.HighID = a.Item_HighID
 			WHERE 	a.LowID = ? AND a.HighID = ? AND ItemName NOT LIKE "%??%"
 			ORDER 	BY b.ItemName';
-	$result = $mm_db->sql_query_parms($sql, array($result_recipe[0]->LowID, $result_recipe[0]->HighID));
+	$result = UniqueItemsByHighID($mm_db->sql_query_parms($sql, array($result_recipe[0]->LowID, $result_recipe[0]->HighID)));
 	if(count($result) > 0)
 	{
 		for($r=0; $r<count($result); $r++) 
@@ -159,6 +164,19 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 	$output .= "\" style=text-decoration:none><font color='#FF8000'>[Recipe Item Search Results - " . $result_recipe[0]->ItemName . "]</font></a>";
 
 	return $output;
+}
+
+function UniqueItemsByHighID($items)
+{
+	$unique = array();
+	foreach ($items as $item)
+	{
+		if (!isset($unique[$item->HighID]))
+		{
+			$unique[$item->HighID] = $item;
+		}
+	}
+	return array_values($unique);
 }
 
 ?>
