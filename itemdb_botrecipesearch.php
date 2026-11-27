@@ -128,13 +128,13 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 
 	if (count($recipes) > 1)
 	{
-		$output .= "<font color='#c0c0c0'>Recipe groupings are approximated by reciprocity; ingredient quantities may vary.</font><br /><br />";
+		$output .= "<font color='#c0c0c0'>Groupings guessed by reciprocity; quantities may vary.</font><br /><br />";
 	}
 	$output .= "<br /><font face='large' color='#ff9900'>Recipe </font>";
 	$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " items " . $result_recipe[0]->HighID . "'><font face='large' color=#" . $result_recipe[0]->Color . ">[" . $result_recipe[0]->ItemName . "]</font>";
 	if (count($recipes) == 1)
 	{
-		$output .= " <font face='large' color='#ff9900'>(makes " . $recipes[0]['qty'] . " per)</font>";
+		$output .= " <font face='large' color='#ff9900'>(" . $recipes[0]['qty'] . "x)</font>";
 	}
 	$output .= "</a><br />";
 	$output .= "<font face='large' color='#ff9900'>" . str_repeat("_", strlen($result_recipe[0]->ItemName) + 20) . "</font><br /><br />";
@@ -145,7 +145,7 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 		$recipeNumber++;
 		if (count($recipes) > 1)
 		{
-			$output .= "<font face='large' color='#ff9900'>--- Recipe #" . $recipeNumber . " (makes " . $recipe['qty'] . " per) ---</font><br /><br />";
+			$output .= "<font face='large' color='#ff9900'>--- Variant #" . $recipeNumber . " (" . $recipe['qty'] . "x) ---</font><br /><br />";
 		}
 
 		foreach ($recipe['items'] as $item)
@@ -190,7 +190,7 @@ function FormatRecipeIngredient($item, $botname, $possiblyShared)
 	$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " " . $command . " " . $item->HighID . "'><font color=#" . $item->Color . ">[" . $item->ItemName . "]</font></a>";
 	if ($possiblyShared)
 	{
-		$output .= " <font color='#c0c0c0'>(recorded " . $item->Qty . "x)</font>";
+		$output .= " <font color='#c0c0c0'>(" . $item->Qty . "x ?)</font>";
 	}
 	return $output . "<br /><br />";
 }
