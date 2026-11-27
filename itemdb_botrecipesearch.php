@@ -123,24 +123,29 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 	$recipes = GroupRecipeIngredients($result);
 	if (count($recipes) == 0)
 	{
-		$recipes[] = array('qty' => $result_recipe[0]->Qty, 'items' => array(), 'label' => '', 'unassigned' => false);
+		$recipes[] = array('qty' => $result_recipe[0]->Qty, 'items' => array(), 'shared' => array(), 'label' => '');
 	}
 
 	if (count($recipes) > 1)
 	{
 		$output .= "<font color='#c0c0c0'>Recipe groupings are approximate; ingredient quantities may vary.</font><br /><br />";
 	}
+	$output .= "<br /><font face='large' color='#ff9900'>Recipe </font>";
+	$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " items " . $result_recipe[0]->HighID . "'><font face='large' color=#" . $result_recipe[0]->Color . ">[" . $result_recipe[0]->ItemName . "]</font>";
+	if (count($recipes) == 1)
+	{
+		$output .= " <font face='large' color='#ff9900'>(makes " . $recipes[0]['qty'] . " per)</font>";
+	}
+	$output .= "</a><br />";
+	$output .= "<font face='large' color='#ff9900'>" . str_repeat("_", strlen($result_recipe[0]->ItemName) + 20) . "</font><br /><br />";
+
+	$recipeNumber = 0;
 	foreach ($recipes as $recipe)
 	{
-		if ($recipe['unassigned'])
+		$recipeNumber++;
+		if (count($recipes) > 1)
 		{
-			$output .= "<br /><font face='large' color='#ff9900'>Other ingredients (makes " . $recipe['qty'] . " per)</font><br /><br />";
-		}
-		else
-		{
-			$output .= "<br /><font face='large' color='#ff9900'>Recipe </font>";
-			$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " items " . $result_recipe[0]->HighID . "'><font face='large' color=#" . $result_recipe[0]->Color . ">[" . $result_recipe[0]->ItemName . "]</font> <font face='large' color='#ff9900'>(makes " . $recipe['qty'] . " per)</font></a><br />";
-			$output .= "<font face='large' color='#ff9900'>" . str_repeat("_", strlen($result_recipe[0]->ItemName) + strlen($recipe['qty']) + 20) . "</font><br /><br />";
+			$output .= "<font face='large' color='#ff9900'>--- Recipe #" . $recipeNumber . " (makes " . $recipe['qty'] . " per) ---</font><br /><br />";
 		}
 		if ($recipe['label'] != '')
 		{
@@ -149,16 +154,11 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 
 		foreach ($recipe['items'] as $item)
 		{
-			$output .= "<font color='#000000'>" . str_repeat("_", max(0, 3 - strlen($item->Qty))) . "</font><font color='#ff9900'>" . $item->Qty . "x </font>";
-			if ($item->IsRecipe == "Y")
-			{
-				$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " itemrecipes " . $item->HighID . "'><font color=#" . $item->Color . ">[" . $item->ItemName . "]</font></a>";
-			}
-			else 
-			{
-				$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " items " . $item->HighID . "'><font color=#" . $item->Color . ">[" . $item->ItemName . "]</font></a>";
-			}
-			$output .= "<br /><br />";
+			$output .= FormatRecipeIngredient($item, $botname, false);
+		}
+		foreach ($recipe['shared'] as $item)
+		{
+			$output .= FormatRecipeIngredient($item, $botname, true);
 		}
 	}
 
@@ -184,6 +184,19 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 	$output .= "\" style=text-decoration:none><font color='#FF8000'>[Recipe Item Search Results - " . $result_recipe[0]->ItemName . "]</font></a>";
 
 	return $output;
+}
+
+function FormatRecipeIngredient($item, $botname, $possiblyShared)
+{
+	$qty = $possiblyShared ? '?' : $item->Qty;
+	$output = "<font color='#000000'>" . str_repeat("_", max(0, 3 - strlen($qty))) . "</font><font color='#ff9900'>" . $qty . "x </font>";
+	$command = $item->IsRecipe == "Y" ? "itemrecipes" : "items";
+	$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " " . $command . " " . $item->HighID . "'><font color=#" . $item->Color . ">[" . $item->ItemName . "]</font></a>";
+	if ($possiblyShared)
+	{
+		$output .= " <font color='#c0c0c0'>(possibly shared; recorded " . $item->Qty . "x, quantity unconfirmed)</font>";
+	}
+	return $output . "<br /><br />";
 }
 
 function GroupRecipeIngredients($items)
@@ -227,18 +240,12 @@ function GroupRecipeIngredients($items)
 		{
 			foreach ($reciprocal as $item)
 			{
-				$recipes[] = array('qty' => $quantity['qty'], 'items' => array($item), 'label' => 'Possible recipe variant (reciprocal ingredient).', 'unassigned' => false);
+				$recipes[] = array('qty' => $quantity['qty'], 'items' => array($item), 'shared' => $remaining, 'label' => 'Possible recipe variant (reciprocal ingredient).');
 			}
-			$label = 'Other ingredients, possibly shared between variants; quantities may vary.';
-			$unassigned = true;
-		}
-		else
-		{
-			$remaining = $quantity['items'];
-			$label = '';
-			$unassigned = false;
+			continue;
 		}
 
+		$remaining = $quantity['items'];
 		$clusters = array();
 		foreach ($remaining as $item)
 		{
@@ -267,12 +274,12 @@ function GroupRecipeIngredients($items)
 		}
 		foreach ($clusters as $cluster)
 		{
-			$clusterLabel = $label;
+			$clusterLabel = '';
 			if (count($remaining) > 1)
 			{
-				$clusterLabel .= $cluster['time'] === false ? ' Ingredients with unknown submission times are grouped together.' : ' Grouped by submission time (approximate).';
+				$clusterLabel = $cluster['time'] === false ? 'Ingredients with unknown submission times are grouped together.' : 'Grouped by submission time (approximate).';
 			}
-			$recipes[] = array('qty' => $quantity['qty'], 'items' => $cluster['items'], 'label' => trim($clusterLabel), 'unassigned' => $unassigned);
+			$recipes[] = array('qty' => $quantity['qty'], 'items' => $cluster['items'], 'shared' => array(), 'label' => $clusterLabel);
 		}
 	}
 	return $recipes;
