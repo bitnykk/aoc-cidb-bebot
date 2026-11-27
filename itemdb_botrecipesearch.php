@@ -112,24 +112,44 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 {
 	$output = "<a href=\"text://<center><font color='#6d6dff' face='hyborianlarge'><b>Recipe Item Search Results</b></font><br /><font color='#6d6dff' face='normal'>from the MeatHooks Minions Central Items Database</font></center><br /><br />";
 
-	$output .= "<br /><font face='large' color='#ff9900'>Recipe </font>";
-	$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " items " . $result_recipe[0]->HighID . "'><font face='large' color=#" . $result_recipe[0]->Color . ">[" . $result_recipe[0]->ItemName . "]</font> <font face='large' color='#ff9900'>(makes " . $result_recipe[0]->Qty . " per)</font></a><br />";
-	$output .= "<font face='large' color='#ff9900'>" . str_repeat("_", strlen($result_recipe[0]->ItemName) + strlen($result_recipe[0]->Qty) + 20) . "</font><br /><br />";
-
-	$sql = 'SELECT 	DISTINCT a.Item_Qty Qty, b.ItemName, b.LowID, b.HighID, b.Color, CASE WHEN c.LowID IS NULL AND c.HighID IS NULL THEN "N" ELSE "Y" END IsRecipe
+	$sql = 'SELECT 	DISTINCT a.Qty RecipeQty, a.Item_Qty Qty, a.InsertOn, b.ItemName, b.LowID, b.HighID, b.Color,
+					CASE WHEN EXISTS (SELECT 1 FROM itemdb_recipes c WHERE c.LowID = a.Item_LowID AND c.HighID = a.Item_HighID) THEN "Y" ELSE "N" END IsRecipe,
+					CASE WHEN EXISTS (SELECT 1 FROM itemdb_recipes c WHERE c.LowID = a.Item_LowID AND c.HighID = a.Item_HighID AND c.Item_LowID = a.LowID AND c.Item_HighID = a.HighID) THEN "Y" ELSE "N" END IsReciprocal
 			FROM 	itemdb_recipes a
-					JOIN itemdb_items b ON b.LowID = a.Item_LowID AND b.HighID = a.Item_HighID 
-					LEFT OUTER JOIN itemdb_recipes c ON c.LowID = a.Item_LowID AND c.HighID = a.Item_HighID
-			WHERE 	a.LowID = ? AND a.HighID = ? AND ItemName NOT LIKE "%??%"
-			ORDER 	BY b.ItemName';
-	$result = UniqueItemsByHighID($mm_db->sql_query_parms($sql, array($result_recipe[0]->LowID, $result_recipe[0]->HighID)));
-	if(count($result) > 0)
+					JOIN itemdb_items b ON b.LowID = a.Item_LowID AND b.HighID = a.Item_HighID
+			WHERE 	a.LowID = ? AND a.HighID = ? AND b.ItemName NOT LIKE "%??%"
+			ORDER 	BY b.ItemName, b.LowID, b.HighID';
+	$result = $mm_db->sql_query_parms($sql, array($result_recipe[0]->LowID, $result_recipe[0]->HighID));
+	$recipes = GroupRecipeIngredients($result);
+	if (count($recipes) == 0)
 	{
-		for($r=0; $r<count($result); $r++) 
-		{
-			$item = $result[$r];
+		$recipes[] = array('qty' => $result_recipe[0]->Qty, 'items' => array(), 'label' => '', 'unassigned' => false);
+	}
 
-			$output .= "<font color='#000000'>" . str_repeat("_", 3 - strlen($item->Qty)) . "</font><font color='#ff9900'>" . $item->Qty . "x </font>";
+	if (count($recipes) > 1)
+	{
+		$output .= "<font color='#c0c0c0'>Recipe groupings are approximate; ingredient quantities may vary.</font><br /><br />";
+	}
+	foreach ($recipes as $recipe)
+	{
+		if ($recipe['unassigned'])
+		{
+			$output .= "<br /><font face='large' color='#ff9900'>Other ingredients (makes " . $recipe['qty'] . " per)</font><br /><br />";
+		}
+		else
+		{
+			$output .= "<br /><font face='large' color='#ff9900'>Recipe </font>";
+			$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " items " . $result_recipe[0]->HighID . "'><font face='large' color=#" . $result_recipe[0]->Color . ">[" . $result_recipe[0]->ItemName . "]</font> <font face='large' color='#ff9900'>(makes " . $recipe['qty'] . " per)</font></a><br />";
+			$output .= "<font face='large' color='#ff9900'>" . str_repeat("_", strlen($result_recipe[0]->ItemName) + strlen($recipe['qty']) + 20) . "</font><br /><br />";
+		}
+		if ($recipe['label'] != '')
+		{
+			$output .= "<font color='#c0c0c0'>" . $recipe['label'] . "</font><br /><br />";
+		}
+
+		foreach ($recipe['items'] as $item)
+		{
+			$output .= "<font color='#000000'>" . str_repeat("_", max(0, 3 - strlen($item->Qty))) . "</font><font color='#ff9900'>" . $item->Qty . "x </font>";
 			if ($item->IsRecipe == "Y")
 			{
 				$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " itemrecipes " . $item->HighID . "'><font color=#" . $item->Color . ">[" . $item->ItemName . "]</font></a>";
@@ -164,6 +184,98 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 	$output .= "\" style=text-decoration:none><font color='#FF8000'>[Recipe Item Search Results - " . $result_recipe[0]->ItemName . "]</font></a>";
 
 	return $output;
+}
+
+function GroupRecipeIngredients($items)
+{
+	$quantities = array();
+	$seen = array();
+	foreach ($items as $item)
+	{
+		$qtyKey = 'qty:' . $item->RecipeQty;
+		$itemKey = $qtyKey . ':' . $item->LowID . ':' . $item->HighID;
+		if (isset($seen[$itemKey]))
+		{
+			continue;
+		}
+		$seen[$itemKey] = true;
+		if (!isset($quantities[$qtyKey]))
+		{
+			$quantities[$qtyKey] = array('qty' => $item->RecipeQty, 'items' => array());
+		}
+		$quantities[$qtyKey]['items'][] = $item;
+	}
+
+	$recipes = array();
+	foreach ($quantities as $quantity)
+	{
+		$reciprocal = array();
+		$remaining = array();
+		foreach ($quantity['items'] as $item)
+		{
+			if ($item->IsReciprocal == 'Y')
+			{
+				$reciprocal[] = $item;
+			}
+			else
+			{
+				$remaining[] = $item;
+			}
+		}
+
+		if (count($reciprocal) > 1)
+		{
+			foreach ($reciprocal as $item)
+			{
+				$recipes[] = array('qty' => $quantity['qty'], 'items' => array($item), 'label' => 'Possible recipe variant (reciprocal ingredient).', 'unassigned' => false);
+			}
+			$label = 'Other ingredients, possibly shared between variants; quantities may vary.';
+			$unassigned = true;
+		}
+		else
+		{
+			$remaining = $quantity['items'];
+			$label = '';
+			$unassigned = false;
+		}
+
+		$clusters = array();
+		foreach ($remaining as $item)
+		{
+			$timestamp = $item->InsertOn === null ? false : strtotime($item->InsertOn);
+			$clusterIndex = null;
+			foreach ($clusters as $index => $cluster)
+			{
+				if (($timestamp === false && $cluster['time'] === false) ||
+					($timestamp !== false && $cluster['time'] !== false && max($timestamp, $cluster['latest']) - min($timestamp, $cluster['time']) <= 3))
+				{
+					$clusterIndex = $index;
+					break;
+				}
+			}
+			if ($clusterIndex === null)
+			{
+				$clusterIndex = count($clusters);
+				$clusters[] = array('time' => $timestamp, 'latest' => $timestamp, 'items' => array());
+			}
+			elseif ($timestamp !== false)
+			{
+				$clusters[$clusterIndex]['time'] = min($clusters[$clusterIndex]['time'], $timestamp);
+				$clusters[$clusterIndex]['latest'] = max($clusters[$clusterIndex]['latest'], $timestamp);
+			}
+			$clusters[$clusterIndex]['items'][] = $item;
+		}
+		foreach ($clusters as $cluster)
+		{
+			$clusterLabel = $label;
+			if (count($remaining) > 1)
+			{
+				$clusterLabel .= $cluster['time'] === false ? ' Ingredients with unknown submission times are grouped together.' : ' Grouped by submission time (approximate).';
+			}
+			$recipes[] = array('qty' => $quantity['qty'], 'items' => $cluster['items'], 'label' => trim($clusterLabel), 'unassigned' => $unassigned);
+		}
+	}
+	return $recipes;
 }
 
 function UniqueItemsByHighID($items)
