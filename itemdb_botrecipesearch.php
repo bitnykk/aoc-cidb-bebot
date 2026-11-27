@@ -112,7 +112,7 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 {
 	$output = "<a href=\"text://<center><font color='#6d6dff' face='hyborianlarge'><b>Recipe Item Search Results</b></font><br /><font color='#6d6dff' face='normal'>from the MeatHooks Minions Central Items Database</font></center><br /><br />";
 
-	$sql = 'SELECT 	DISTINCT a.Qty RecipeQty, a.Item_Qty Qty, a.InsertOn, b.ItemName, b.LowID, b.HighID, b.Color,
+	$sql = 'SELECT 	DISTINCT a.Qty RecipeQty, a.Item_Qty Qty, b.ItemName, b.LowID, b.HighID, b.Color,
 					CASE WHEN EXISTS (SELECT 1 FROM itemdb_recipes c WHERE c.LowID = a.Item_LowID AND c.HighID = a.Item_HighID) THEN "Y" ELSE "N" END IsRecipe,
 					CASE WHEN EXISTS (SELECT 1 FROM itemdb_recipes c WHERE c.LowID = a.Item_LowID AND c.HighID = a.Item_HighID AND c.Item_LowID = a.LowID AND c.Item_HighID = a.HighID) THEN "Y" ELSE "N" END IsReciprocal
 			FROM 	itemdb_recipes a
@@ -123,12 +123,12 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 	$recipes = GroupRecipeIngredients($result);
 	if (count($recipes) == 0)
 	{
-		$recipes[] = array('qty' => $result_recipe[0]->Qty, 'items' => array(), 'shared' => array(), 'label' => '');
+		$recipes[] = array('qty' => $result_recipe[0]->Qty, 'items' => array(), 'shared' => array());
 	}
 
 	if (count($recipes) > 1)
 	{
-		$output .= "<font color='#c0c0c0'>Recipe groupings are approximate; ingredient quantities may vary.</font><br /><br />";
+		$output .= "<font color='#c0c0c0'>Recipe groupings are approximated by reciprocity; ingredient quantities may vary.</font><br /><br />";
 	}
 	$output .= "<br /><font face='large' color='#ff9900'>Recipe </font>";
 	$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " items " . $result_recipe[0]->HighID . "'><font face='large' color=#" . $result_recipe[0]->Color . ">[" . $result_recipe[0]->ItemName . "]</font>";
@@ -146,10 +146,6 @@ function FormatSingleRecipie($result_recipe, $mm_db, $botname)
 		if (count($recipes) > 1)
 		{
 			$output .= "<font face='large' color='#ff9900'>--- Recipe #" . $recipeNumber . " (makes " . $recipe['qty'] . " per) ---</font><br /><br />";
-		}
-		if ($recipe['label'] != '')
-		{
-			$output .= "<font color='#c0c0c0'>" . $recipe['label'] . "</font><br /><br />";
 		}
 
 		foreach ($recipe['items'] as $item)
@@ -194,7 +190,7 @@ function FormatRecipeIngredient($item, $botname, $possiblyShared)
 	$output .= "<a style='text-decoration:none' href='chatcmd:///tell " . $botname . " " . $command . " " . $item->HighID . "'><font color=#" . $item->Color . ">[" . $item->ItemName . "]</font></a>";
 	if ($possiblyShared)
 	{
-		$output .= " <font color='#c0c0c0'>(possibly shared; recorded " . $item->Qty . "x, quantity unconfirmed)</font>";
+		$output .= " <font color='#c0c0c0'>(recorded " . $item->Qty . "x)</font>";
 	}
 	return $output . "<br /><br />";
 }
@@ -240,47 +236,12 @@ function GroupRecipeIngredients($items)
 		{
 			foreach ($reciprocal as $item)
 			{
-				$recipes[] = array('qty' => $quantity['qty'], 'items' => array($item), 'shared' => $remaining, 'label' => 'Possible recipe variant (reciprocal ingredient).');
+				$recipes[] = array('qty' => $quantity['qty'], 'items' => array($item), 'shared' => $remaining);
 			}
 			continue;
 		}
 
-		$remaining = $quantity['items'];
-		$clusters = array();
-		foreach ($remaining as $item)
-		{
-			$timestamp = $item->InsertOn === null ? false : strtotime($item->InsertOn);
-			$clusterIndex = null;
-			foreach ($clusters as $index => $cluster)
-			{
-				if (($timestamp === false && $cluster['time'] === false) ||
-					($timestamp !== false && $cluster['time'] !== false && max($timestamp, $cluster['latest']) - min($timestamp, $cluster['time']) <= 3))
-				{
-					$clusterIndex = $index;
-					break;
-				}
-			}
-			if ($clusterIndex === null)
-			{
-				$clusterIndex = count($clusters);
-				$clusters[] = array('time' => $timestamp, 'latest' => $timestamp, 'items' => array());
-			}
-			elseif ($timestamp !== false)
-			{
-				$clusters[$clusterIndex]['time'] = min($clusters[$clusterIndex]['time'], $timestamp);
-				$clusters[$clusterIndex]['latest'] = max($clusters[$clusterIndex]['latest'], $timestamp);
-			}
-			$clusters[$clusterIndex]['items'][] = $item;
-		}
-		foreach ($clusters as $cluster)
-		{
-			$clusterLabel = '';
-			if (count($remaining) > 1)
-			{
-				$clusterLabel = $cluster['time'] === false ? 'Ingredients with unknown submission times are grouped together.' : 'Grouped by submission time (approximate).';
-			}
-			$recipes[] = array('qty' => $quantity['qty'], 'items' => $cluster['items'], 'shared' => array(), 'label' => $clusterLabel);
-		}
+		$recipes[] = array('qty' => $quantity['qty'], 'items' => $quantity['items'], 'shared' => array());
 	}
 	return $recipes;
 }
