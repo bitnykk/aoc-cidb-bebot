@@ -27,12 +27,26 @@ if ($botname != "")
 	$new_checksum = md5('aocitems' . $salt );
 }
 
+// Color rarity priority: legendary > epic > rare > enchanted > superior > mundane > others
+function color_priority_sql($col)
+{
+	$c = "LOWER(" . $col . ")";
+	return "CASE"
+		. " WHEN " . $c . " LIKE \"e38f35%\" THEN 1"
+		. " WHEN " . $c . " LIKE \"8d11be%\" THEN 2"
+		. " WHEN " . $c . " LIKE \"6ea7%\" THEN 3"
+		. " WHEN " . $c . " LIKE \"5b933d%\" THEN 4"
+		. " WHEN " . $c . " LIKE \"b7b7b7%\" THEN 5"
+		. " WHEN " . $c . " LIKE \"8a8a89%\" THEN 6"
+		. " ELSE 7 END";
+}
+
 if ($search != "" && $pre != "" && $botname != "" && $checksum == $new_checksum)
 {
 	if (is_numeric($search))
 	{
 		//Search By ID
-		$sql = "SELECT ItemName, LowID, HighID, LowLVL, HighLVL, LowCRC, MidCRC, HighCRC, Color FROM itemdb_items WHERE HighID = ? AND ItemName NOT LIKE '%??%' LIMIT 1";
+		$sql = "SELECT ItemName, LowID, HighID, LowLVL, HighLVL, LowCRC, MidCRC, HighCRC, Color FROM itemdb_items WHERE HighID = ? AND ItemName NOT LIKE '%??%' ORDER BY " . color_priority_sql("Color") . " LIMIT 1";
 		$result = $mm_db->sql_query_parms($sql, array($search));
 	}
 	else 
@@ -43,7 +57,7 @@ if ($search != "" && $pre != "" && $botname != "" && $checksum == $new_checksum)
 				FROM 	itemdb_items a
 						LEFT OUTER JOIN itemdb_recipes b ON b.LowID = a.LowID AND b.HighID = a.HighID
 				WHERE 	a.ItemName LIKE ("%' . $search .'%")
-				ORDER	BY a.ItemName
+				ORDER	BY ' . color_priority_sql("a.Color") . ', a.ItemName
 				LIMIT	50';
 		$result = $mm_db->sql_query($sql);
 	}
