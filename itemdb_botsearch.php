@@ -58,8 +58,21 @@ if ($search != "" && $pre != "" && $botname != "" && $checksum == $new_checksum)
 						LEFT OUTER JOIN itemdb_recipes b ON b.LowID = a.LowID AND b.HighID = a.HighID
 				WHERE 	a.ItemName LIKE ("%' . $search .'%")
 				ORDER	BY ' . color_priority_sql("a.Color") . ', a.ItemName
-				LIMIT	50';
-		$result = $mm_db->sql_query($sql);
+				LIMIT	500';
+		$rows = $mm_db->sql_query($sql);
+
+		// Rows are sorted by color priority: keep only the best-colored version of each item name,
+		// separately for items and recipes so an item and its same-named recipe are both kept
+		$result = array();
+		$seen = array();
+		foreach ($rows as $row)
+		{
+			$key = $row->IsRecipe . "|" . strtolower(trim($row->ItemName));
+			if (isset($seen[$key])) { continue; }
+			$seen[$key] = true;
+			$result[] = $row;
+			if (count($result) >= 50) { break; }
+		}
 	}
 
 	if (count($result) == 1)
