@@ -53,26 +53,36 @@ if ($search != "" && $pre != "" && $botname != "" && $checksum == $new_checksum)
 	{
 		//Search By Text
 		$sql = 'SELECT 	DISTINCT a.ItemName, a.LowID, a.HighID, a.LowLVL, a.HighLVL, a.LowCRC, a.MidCRC, a.HighCRC, a.Color,
+						' . color_priority_sql("a.Color") . ' ColorPriority,
 						CASE WHEN b.LowID IS NULL AND b.HighID IS NULL THEN "N" ELSE "Y" END IsRecipe
 				FROM 	itemdb_items a
 						LEFT OUTER JOIN itemdb_recipes b ON b.LowID = a.LowID AND b.HighID = a.HighID
 				WHERE 	a.ItemName LIKE ("%' . $search .'%")
-				ORDER	BY ' . color_priority_sql("a.Color") . ', a.ItemName
-				LIMIT	500';
-		$rows = $mm_db->sql_query($sql);
+				ORDER	BY ColorPriority, a.ItemName, IsRecipe, a.Color, a.LowID, a.HighID,
+						a.LowLVL, a.HighLVL, a.LowCRC, a.MidCRC, a.HighCRC';
 
-		// Rows are sorted by color priority: keep only the best-colored version of each item name,
-		// separately for items and recipes so an item and its same-named recipe are both kept
+		// Prioritized colors come first, so fallback colors can be skipped for names already seen.
 		$result = array();
 		$seen = array();
-		foreach ($rows as $row)
+		$prioritized = array();
+		$offset = 0;
+		do
 		{
-			$key = $row->IsRecipe . "|" . strtolower(trim($row->ItemName));
-			if (isset($seen[$key])) { continue; }
-			$seen[$key] = true;
-			$result[] = $row;
-			if (count($result) >= 50) { break; }
+			$rows = $mm_db->sql_query($sql . ' LIMIT 500 OFFSET ' . $offset);
+			foreach ($rows as $row)
+			{
+				$key = $row->IsRecipe . "|" . strtolower(trim($row->ItemName));
+				$color = strtolower(trim((string) $row->Color));
+				if ($row->ColorPriority == 7 && isset($prioritized[$key])) { continue; }
+				if (isset($seen[$key][$color])) { continue; }
+				if ($row->ColorPriority != 7) { $prioritized[$key] = true; }
+				$seen[$key][$color] = true;
+				$result[] = $row;
+				if (count($result) >= 50) { break; }
+			}
+			$offset += 500;
 		}
+		while (count($rows) == 500 && count($result) < 50);
 	}
 
 	if (count($result) == 1)
